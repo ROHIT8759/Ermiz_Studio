@@ -11,13 +11,16 @@ describe("file context retrieval", () => {
       const plan = checkPlanFiles(labels.map(([path, description]) => ({ path, description })));
       return plan.map((target, i) => ({ plan, target, reference: labels[i][2] }));
     });
-    let hits = 0, baseline = 0, chars = 0, possible = 0;
+    let hits = 0, pathOnly = 0, baseline = 0, chars = 0, possible = 0;
     const misses: string[] = [];
     const timings: number[] = [];
     for (const { plan, target, reference } of queries) {
       const others = plan.filter(file => file.path !== target.path);
       expect(others.some(file => file.path === reference)).toBe(true);
       const result = retrievePlanContext(target, plan);
+      const withoutDescriptions = plan.map(file => ({ path: file.path, description: "" }));
+      if (retrievePlanContext({ path: target.path, description: "" }, withoutDescriptions)
+        .some(file => file.path === reference)) pathOnly++;
       expect(result).toEqual(retrievePlanContext(target, [...plan].reverse()));
       expect(result.length).toBeLessThanOrEqual(3);
       if (result.some(file => file.path === reference)) hits++;
@@ -36,7 +39,7 @@ describe("file context retrieval", () => {
     }
     const p95 = timings.sort((a, b) => a - b)[Math.ceil(timings.length * 0.95) - 1];
     console.log("PLAN_CONTEXT_EVAL", JSON.stringify({
-      queries: queries.length, hits, firstThreeHits: baseline, misses,
+      queries: queries.length, hits, pathOnly, firstThreeHits: baseline, misses,
       hitRateAt3: hits / queries.length, firstThreeRate: baseline / queries.length,
       descriptionChars: chars, allOtherDescriptionChars: possible, retrievalP95Ms: +p95.toFixed(4),
       timedCalls: timings.length, modelCalls: 0

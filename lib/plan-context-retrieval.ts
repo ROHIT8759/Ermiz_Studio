@@ -30,9 +30,23 @@ export function checkPlanFiles(files: unknown): PlannedFile[] {
 /** Choose at most three related descriptions. The prompt still lists all valid paths. */
 export function retrievePlanContext(target: PlannedFile, plan: PlannedFile[], maxChars = 1500, maxFiles = 3): PlannedFile[] {
   const terms = tokens(target.path + " " + target.description);
-  const overlap = (value: string) => [...tokens(value)].filter(term => terms.has(term)).length;
-  const ranked = plan.filter(file => file.path !== target.path).map(file => ({
-    file, score: 3 * overlap(file.path) + overlap(file.description),
+  // Frequent directory and framework terms should contribute less than
+  // distinctive domain words. Use document frequency from this plan alone.
+  const candidates = plan.filter(file => file.path !== target.path).map(file => ({
+    file, path: tokens(file.path), description: tokens(file.description),
+  }));
+  const frequencies = new Map<string, number>();
+  for (const candidate of candidates) {
+    for (const term of new Set([...candidate.path, ...candidate.description])) {
+      frequencies.set(term, (frequencies.get(term) ?? 0) + 1);
+    }
+  }
+  const overlap = (words: Set<string>) => [...words].reduce((sum, term) => {
+    if (!terms.has(term)) return sum;
+    return sum + Math.log((1 + candidates.length) / (0.5 + (frequencies.get(term) ?? 0)));
+  }, 0);
+  const ranked = candidates.map(({ file, path, description }) => ({
+    file, score: 3 * overlap(path) + overlap(description),
   })).sort((a, b) => b.score - a.score || a.file.path.localeCompare(b.file.path, "en"));
   const selected: PlannedFile[] = [];
   let used = 0;
