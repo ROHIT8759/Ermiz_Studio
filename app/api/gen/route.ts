@@ -3,6 +3,7 @@ import JSZip from "jszip";
 import { Edge } from "@xyflow/react";
 import { GoogleGenAI } from "@google/genai";
 import Groq from "groq-sdk";
+import { retrievePlanContext } from "@/lib/plan-context-retrieval";
 
 export const runtime = "nodejs";
 
@@ -552,8 +553,10 @@ async function genCodeAi(input: {
 - App MUST start by running: npm install && npm run dev — zero extra steps.
 - Never use ts-node, nodemon, or require("ts-node/register").`;
 
-  // Abbreviated file list — just paths — to reduce token usage per call
-  const filePaths = input.fullPlan.files.map((f) => f.path).join("\n");
+  const fileContext = retrievePlanContext(
+    { path: input.filePath, description: input.description },
+    input.fullPlan.files,
+  ).map((file) => `- ${file.path}: ${file.description}`).join("\n");
 
   const prompt = `You are a senior software engineer.
 Generate the FULL production-ready code for ONE file.
@@ -562,8 +565,8 @@ Project: ${input.fullPlan.projectName}
 Description: ${input.fullPlan.description}
 Language rules: ${langRules}
 
-All files in the project:
-${filePaths}
+Relevant other planned files (retrieved by path and responsibility):
+${fileContext || "(none fit the context budget)"}
 
 File to generate:
 Path: ${input.filePath}

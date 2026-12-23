@@ -308,6 +308,20 @@ describe("POST /api/gen", () => {
     expect(mockGenerateContent).toHaveBeenCalledTimes(21);
   });
 
+  it("includes retrieved relevant plan descriptions in each file generation prompt", async () => {
+    const plan = { text: JSON.stringify({ projectName: "shop", description: "online shop", files: [
+      { path: "src/orders/checkout.ts", description: "place an order using cart data" },
+      { path: "src/cart/pricing.ts", description: "calculate cart totals and discounts" },
+      { path: "src/auth/session.ts", description: "validate user login sessions" },
+      ...Array.from({ length: 9 }, (_, i) => ({ path: `src/reports/report-${i}.ts`, description: `render unrelated monthly report ${i}` })),
+    ] }) };
+    mockGenerateContent.mockResolvedValueOnce(plan).mockResolvedValue({ text: "// code" });
+    await POST(makeRequest({ nodes: VALID_NODES, edges: VALID_EDGES }));
+    const checkoutPrompt = mockGenerateContent.mock.calls.find((call) => call[0].contents.includes("Path: src/orders/checkout.ts"))?.[0].contents;
+    expect(checkoutPrompt).toContain("src/cart/pricing.ts: calculate cart totals and discounts");
+    expect(checkoutPrompt).not.toContain("src/reports/report-8.ts");
+  });
+
   // ── AI failure paths ──────────────────────────────────────────────────────
 
   it("returns 500 when the AI plan call throws a non-quota error", async () => {
