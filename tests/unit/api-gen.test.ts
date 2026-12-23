@@ -308,6 +308,22 @@ describe("POST /api/gen", () => {
     expect(mockGenerateContent).toHaveBeenCalledTimes(21);
   });
 
+  it("aggregates token counts and optional cost across planning and parallel code calls", async () => {
+    vi.stubEnv("GEMINI_INPUT_USD_PER_MILLION", "1");
+    vi.stubEnv("GEMINI_OUTPUT_USD_PER_MILLION", "2");
+    try {
+      const usageMetadata = { promptTokenCount: 100, candidatesTokenCount: 20, thoughtsTokenCount: 5 };
+      mockGenerateContent.mockResolvedValueOnce({ ...PLAN_RESPONSE, usageMetadata })
+        .mockResolvedValue({ text: "// fixture", usageMetadata });
+      const res = await POST(makeRequest({ nodes: VALID_NODES, edges: VALID_EDGES }));
+      expect(res.headers.get("X-AI-Input-Tokens")).toBe("300");
+      expect(res.headers.get("X-AI-Output-Tokens")).toBe("75");
+      expect(res.headers.get("X-AI-Estimated-USD")).toBe("0.00045000");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("rejects duplicate paths before issuing any file generation calls", async () => {
     const file = { path: "api/entry.ts", description: "server entry" };
     mockGenerateContent.mockResolvedValueOnce({ text: JSON.stringify({ files: [file, file] }) });

@@ -22,3 +22,9 @@ The [fixture set](../tests/fixtures/plan-retrieval.ts) has six synthetic project
 Five misses were check-in, appointment reminders, seat holds, seat maps and notification webhooks. Related files that use different vocabulary can score poorly. The fixture labels were authored for this project and are not an independent evaluation of model quality. A file may have more than one useful dependency.
 
 The benchmark reports p95 local lookup time over 1,200 calls. A local Node 24 run measured 0.068 ms. The chosen descriptions used 6,087 characters overall versus 24,579 for including every other description. The previous implementation listed paths alone, so this comparison does not imply cost savings over that version. No provider calls are made by the benchmark. Token costs, inference latency and generated code correctness require separate model evaluations.
+
+## Optional usage estimates on generated ZIP responses
+
+The route sums input and output tokens across completed provider calls, including Gemini thinking tokens where reported. It omits token totals when any response lacks complete metadata. Configure both GEMINI_INPUT_USD_PER_MILLION and GEMINI_OUTPUT_USD_PER_MILLION for the selected model. For the optional fallback, use GROQ_INPUT_USD_PER_MILLION and GROQ_OUTPUT_USD_PER_MILLION. All four variables are optional and server-side.
+
+X-AI-Input-Tokens and X-AI-Output-Tokens report complete totals. X-AI-Estimated-USD appears only if every participating provider also has valid rates. Estimates use flat per-million rates and omit discounts, cached-input pricing, additional fees and failed attempts. Check actual bills with the provider. Unit tests use fixture usage and example rates. No paid model calls were made to produce the evaluation.

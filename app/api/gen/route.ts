@@ -3,6 +3,7 @@ import JSZip from "jszip";
 import { Edge } from "@xyflow/react";
 import { GoogleGenAI } from "@google/genai";
 import Groq from "groq-sdk";
+import { generationUsage, type RecordUsage } from "@/lib/generation-usage";
 import { checkPlanFiles, retrievePlanContext } from "@/lib/plan-context-retrieval";
 
 export const runtime = "nodejs";
@@ -177,7 +178,7 @@ class KeyRotator {
 async function callGemini(
   rotator: KeyRotator,
   prompt: string,
-  onRequest?: () => void,
+  onRequest?: RecordUsage,
 ): Promise<string> {
   // Allow each key to be tried at most twice before giving up
   const maxAttempts = rotator.length * 2;
@@ -191,7 +192,10 @@ async function callGemini(
         model: GEMINI_MODEL,
         contents: prompt,
       });
-      onRequest?.();
+      const usage = response.usageMetadata;
+      const output = usage?.candidatesTokenCount;
+      onRequest?.("gemini", usage?.promptTokenCount,
+        output === undefined ? undefined : output + (usage?.thoughtsTokenCount ?? 0));
       return response.text?.trim() ?? "";
     } catch (error) {
       const retryAfter = getQuotaRetryAfter(error);
@@ -216,7 +220,7 @@ async function callGemini(
  * Gemini key is cooling down. Groq's free tier has generous RPM limits and
  * fast inference — ideal as a safety net for quota bursts.
  */
-async function callGroq(prompt: string, onRequest?: () => void): Promise<string> {
+async function callGroq(prompt: string, onRequest?: RecordUsage): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY?.trim();
   if (!apiKey) throw new Error("GROQ_API_KEY not configured");
 
@@ -228,7 +232,7 @@ async function callGroq(prompt: string, onRequest?: () => void): Promise<string>
     max_tokens: 8192,
   });
 
-  onRequest?.();
+  onRequest?.("groq", completion.usage?.prompt_tokens, completion.usage?.completion_tokens);
   return completion.choices[0]?.message?.content?.trim() ?? "";
 }
 
@@ -268,7 +272,7 @@ async function callAI(
   rotator: KeyRotator,
   prompt: string,
   usedProvider: { value: "gemini" | "groq" },
-  onRequest?: () => void,
+  onRequest?: RecordUsage,
 ): Promise<string> {
   try {
     const text = await callGemini(rotator, prompt, onRequest);
@@ -344,9 +348,9 @@ export async function POST(req: NextRequest) {
     // This ensures true round-robin and cooldown-aware retry across ALL calls.
     const rotator = new KeyRotator(apiKeys);
     const language: GenLanguage = body.language === "python" ? "python" : "javascript";
-    let aiCallCount = 0;
+    const usage = generationUsage();
     const usedProvider: { value: "gemini" | "groq" } = { value: "gemini" };
-    const onRequest = () => { aiCallCount++; };
+    const onRequest = usage.record;
 
     // 1) Plan architecture
     const architecturePlan = await planArchitectureAi({
@@ -418,7 +422,7 @@ export async function POST(req: NextRequest) {
       headers: {
         "Content-Type": "application/zip",
         "Content-Disposition": 'attachment; filename="generated-project.zip"',
-        "X-AI-Requests": String(aiCallCount),
+        ...usage.headers(),
         "X-AI-Provider": usedProvider.value,
         "X-AI-Model": providerModel,
         "X-Generated-Files": String(filesToGenerate.length),
@@ -461,7 +465,7 @@ async function planArchitectureAi(input: {
   language: GenLanguage;
   rotator: KeyRotator;
   usedProvider: { value: "gemini" | "groq" };
-  onRequest?: () => void;
+  onRequest?: RecordUsage;
 }): Promise<{ projectName: string; description: string; files: { path: string; description: string }[] }> {
   const langSpec =
     input.language === "python"
@@ -535,7 +539,7 @@ async function genCodeAi(input: {
   language: GenLanguage;
   rotator: KeyRotator;
   usedProvider: { value: "gemini" | "groq" };
-  onRequest?: () => void;
+  onRequest?: RecordUsage;
 }): Promise<string> {
   if (EMPTY_FILE_RE.some((re) => re.test(input.filePath))) return "";
 

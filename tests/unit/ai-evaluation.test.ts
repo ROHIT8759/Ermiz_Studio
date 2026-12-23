@@ -1,3 +1,4 @@
+import { generationUsage } from "@/lib/generation-usage";
 import { performance } from "node:perf_hooks";
 import { describe, expect, it } from "vitest";
 import { checkPlanFiles, retrievePlanContext } from "@/lib/plan-context-retrieval";
@@ -62,5 +63,24 @@ describe("file context retrieval", () => {
   it("rejects case-ambiguous names before dispatch", () => {
     const files = ["Main.py", "main.py"].map(path => ({ path, description: "entry" }));
     expect(() => checkPlanFiles(files)).toThrow(/duplicate/);
+  });
+});
+
+describe("usage estimates", () => {
+  it("does not silently turn missing usage or prices into zero cost", () => {
+    const usage = generationUsage({ gemini: { input: 1, output: 2 } });
+    usage.record("gemini", 10, 20);
+    usage.record("groq", 5, 5);
+    expect(usage.headers()["X-AI-Input-Tokens"]).toBe("15");
+    expect(usage.headers()["X-AI-Estimated-USD"]).toBeUndefined();
+    usage.record("groq");
+    expect(usage.headers()).toEqual({ "X-AI-Requests": "3" });
+  });
+  it("uses each provider's rate and keeps requests independent", () => {
+    const usage = generationUsage({ gemini: { input: 1, output: 2 }, groq: { input: 2, output: 4 } });
+    usage.record("gemini", 10, 20);
+    usage.record("groq", 10, 20);
+    expect(usage.headers()["X-AI-Estimated-USD"]).toBe("0.00015000");
+    expect(generationUsage({}).headers()).toEqual({ "X-AI-Requests": "0" });
   });
 });
