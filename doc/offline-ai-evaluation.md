@@ -1,7 +1,24 @@
-# Offline planned-file context retrieval
+# Evaluating context retrieval for code generation
 
-`npm run eval:offline` evaluates lexical retrieval used by `genCodeAi` in `app/api/gen/route.ts`. For each generated target file, `retrievePlanContext` ranks other planned files using token overlap from target path/responsibility and candidate path/description, then respects a character budget. The selected paths and descriptions are inserted into that file's generation prompt.
+The code generation endpoint checks model-proposed paths and descriptions before dispatching per-file calls. It keeps the list of planned paths for import consistency, then selects up to three other files to describe in detail within a 1,500-character budget. The lexical ranker compares distinct tokens in names and responsibilities, with extra weight on path matches. It runs without a model, external search service or embedding index.
 
-The deterministic benchmark has six project scenarios, 60 candidate files, and 12 hand-labeled relevant-context judgments. Recall@3 is compared with the first-three-in-plan baseline. The report also includes p95 local retrieval latency and selected versus whole-plan description characters. An API route unit test verifies the retrieved descriptions reach the actual generation prompt. No model or external API is called by these tests.
+## Reproduce
 
-The labels are small, manually authored examples, and the lexical ranker does not understand code semantics. Benchmark results are not evidence of production quality or model output quality. Character counts are a prompt-size proxy, not tokenizer counts or monetary costs; latency is local and machine-dependent. No inference cost is estimated.
+Install the development dependencies with Node 22 or 24, generate the Prisma client with `npm run prisma:generate`, then run:
+
+- `npm run eval:offline` for the fixture benchmark and input validation tests
+- `npx vitest run tests/unit/api-gen.test.ts` for mocked provider requests, including checks that the selected context reaches the prompt and ambiguous plans stop before code generation
+- `npx vitest run tests/unit` for the unit suite
+
+## Results
+
+The [fixture set](../tests/fixtures/plan-retrieval.ts) has six synthetic projects with ten distinct files each. Every file takes one turn as the target. The last field in each fixture names one reference dependency and is stripped before ranking. A hit means the reference path appears among the first three results. The baseline takes the first three other paths in the original plan order. The test also checks that reversing the input order leaves the ranked selection unchanged.
+
+| Method | Hits out of 60 | Hit rate at 3 |
+| --- | ---: | ---: |
+| First three other files | 23 | 38.3% |
+| Ranked path and description overlap | 55 | 91.7% |
+
+Five misses were check-in, appointment reminders, seat holds, seat maps and notification webhooks. Related files that use different vocabulary can score poorly. The fixture labels were authored for this project and are not an independent evaluation of model quality. A file may have more than one useful dependency.
+
+The benchmark reports p95 local lookup time over 1,200 calls. A local Node 24 run measured 0.068 ms. The chosen descriptions used 6,087 characters overall versus 24,579 for including every other description. The previous implementation listed paths alone, so this comparison does not imply cost savings over that version. No provider calls are made by the benchmark. Token costs, inference latency and generated code correctness require separate model evaluations.

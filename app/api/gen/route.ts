@@ -3,7 +3,7 @@ import JSZip from "jszip";
 import { Edge } from "@xyflow/react";
 import { GoogleGenAI } from "@google/genai";
 import Groq from "groq-sdk";
-import { retrievePlanContext } from "@/lib/plan-context-retrieval";
+import { checkPlanFiles, retrievePlanContext } from "@/lib/plan-context-retrieval";
 
 export const runtime = "nodejs";
 
@@ -511,7 +511,7 @@ ${JSON.stringify({ nodes: input.nodes, edges: input.edges, techStack: input.tech
     return {
       projectName: parsed.projectName || "generated-project",
       description: parsed.description || "",
-      files: parsed.files,
+      files: checkPlanFiles(parsed.files),
     };
   } catch (error) {
     if (error instanceof QuotaExceededError) throw error;
@@ -564,6 +564,9 @@ Generate the FULL production-ready code for ONE file.
 Project: ${input.fullPlan.projectName}
 Description: ${input.fullPlan.description}
 Language rules: ${langRules}
+
+All planned paths for imports:
+${input.fullPlan.files.map(file => file.path).join("\n")}
 
 Relevant other planned files (retrieved by path and responsibility):
 ${fileContext || "(none fit the context budget)"}

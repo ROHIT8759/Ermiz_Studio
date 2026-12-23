@@ -1,3 +1,4 @@
+import { DatabaseBlockSchema } from "../../lib/schema/node";
 import { expect, test } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { GraphCollection } from "../../lib/runtime/architecture";
@@ -127,7 +128,7 @@ const buildFullFlowGraph = (
                 id: "service-billing",
                 type: "service_boundary",
                 data: {
-                  kind: "service_boundary",
+                  kind: "service_boundary" as const,
                   id: "service-billing",
                   label: "Billing Service",
                   apiRefs: [],
@@ -152,7 +153,7 @@ const buildFullFlowGraph = (
         {
           id: "db-orders",
           type: "database",
-          data: {
+          data: DatabaseBlockSchema.parse({
             kind: "database",
             id: "db-orders",
             label: "Orders Database",
@@ -197,7 +198,7 @@ const buildFullFlowGraph = (
                 ],
               },
             ],
-          },
+          }),
         },
       ],
       edges: [],

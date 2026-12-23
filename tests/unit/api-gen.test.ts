@@ -308,6 +308,14 @@ describe("POST /api/gen", () => {
     expect(mockGenerateContent).toHaveBeenCalledTimes(21);
   });
 
+  it("rejects duplicate paths before issuing any file generation calls", async () => {
+    const file = { path: "api/entry.ts", description: "server entry" };
+    mockGenerateContent.mockResolvedValueOnce({ text: JSON.stringify({ files: [file, file] }) });
+    const res = await POST(makeRequest({ nodes: VALID_NODES, edges: VALID_EDGES }));
+    expect(res.status).toBe(500);
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+  });
+
   it("includes retrieved relevant plan descriptions in each file generation prompt", async () => {
     const plan = { text: JSON.stringify({ projectName: "shop", description: "online shop", files: [
       { path: "src/orders/checkout.ts", description: "place an order using cart data" },
@@ -319,7 +327,8 @@ describe("POST /api/gen", () => {
     await POST(makeRequest({ nodes: VALID_NODES, edges: VALID_EDGES }));
     const checkoutPrompt = mockGenerateContent.mock.calls.find((call) => call[0].contents.includes("Path: src/orders/checkout.ts"))?.[0].contents;
     expect(checkoutPrompt).toContain("src/cart/pricing.ts: calculate cart totals and discounts");
-    expect(checkoutPrompt).not.toContain("src/reports/report-8.ts");
+    expect(checkoutPrompt).toContain("src/reports/report-8.ts");
+    expect(checkoutPrompt).not.toContain("render unrelated monthly report 8");
   });
 
   // ── AI failure paths ──────────────────────────────────────────────────────

@@ -1,3 +1,4 @@
+import { DatabaseBlockSchema } from "../../lib/schema/node";
 import { expect, test } from "@playwright/test";
 import { GraphCollection } from "../../lib/runtime/architecture";
 import {
@@ -110,7 +111,7 @@ test.describe("Database Block Runtime", () => {
           {
             id: "database_users",
             type: "database",
-            data: {
+            data: DatabaseBlockSchema.parse({
               kind: "database",
               id: "database_users",
               label: "Users DB",
@@ -131,7 +132,7 @@ test.describe("Database Block Runtime", () => {
                   fields: [],
                 },
               ],
-            },
+            }),
           },
         ],
         edges: [],
